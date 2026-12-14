@@ -35,10 +35,12 @@ To avoid duplication, these files are linked into respective subdirectories as [
 * `a2a_utils.py` - contains code for rewriting agent URLs in A2A AgentCard when deployed in Cloud Run.
 * `adk_app.py` - ADK API Service implementation with additional A2A functionality.
 * `authenticated_httpx.py` - [httpx](https://www.python-httpx.org/) client extension for [service-to-service requests](https://docs.cloud.google.com/run/docs/authenticating/service-to-service).
+* `schemas.py` - shared Pydantic contracts (`ResearchRequest`, `ResearchFindings`, `JudgeFeedback`) used for typed ADK 2.0 `Workflow` edges and agent `input_schema`/`output_schema`.
 
 ## Requirements
 
-*   **uv**: Python package manager (required for local development).
+*   **Python 3.11–3.13** (`requires-python = ">=3.11,<3.14"`).
+*   **uv**: Python package manager (required for local development; manages `google-adk>=2.16.1` and dependencies).
 *   **Google Cloud SDK**: For GCP services and authentication.
 
 ## Quick Start
@@ -48,25 +50,38 @@ To avoid duplication, these files are linked into respective subdirectories as [
     uv sync
     ```
 
-2.  **Set up credentials:**
+2.  **Set up credentials & environment:**
     Ensure you have Google Cloud credentials available. You might need to run:
     ```bash
     gcloud auth application-default login
     ```
-    And ensure your `GOOGLE_CLOUD_PROJECT` environment variable is set.
+    Optionally create a `.env` file (automatically loaded by `./run_local.sh` and `./deploy.sh`):
+    ```bash
+    GOOGLE_CLOUD_PROJECT="<your-project-id>"
+    GOOGLE_CLOUD_LOCATION="global"
+    GOOGLE_GENAI_USE_VERTEXAI="true"
+    MODEL="gemini-2.5-flash"
+    ```
 
 3.  **Run Locally:**
     ```bash
     ./run_local.sh
     ```
-    This will start all 4 agents and the web app in background processes
+    This will start all 4 agents (`8001`–`8004`) and the web app (`8000`) in background processes.
 
 4.  **Access the App:**
     Open **http://localhost:8000** in your browser.
+    *(Tip: You can also test individual agents with `uv run adk run agents/researcher` or inspect graph traces with `uv run adk web agents --port 8005`.)*
 
 ## Deployment
 
-To deploy to Google Cloud Run, you need to deploy each service individually and then configure the Orchestrator with the URLs of the other services.
+Run the included deployment script to deploy all four agent services and the web app to Google Cloud Run:
+
+```bash
+./deploy.sh
+```
+
+Or deploy each service individually and configure the Orchestrator with the URLs of the other services:
 
 1.  **Deploy Researcher, Judge, and Content Builder:**
     Deploy each of these folders as a separate Cloud Run service. Note down their URLs (e.g., `https://researcher-xyz.a.run.app`).
