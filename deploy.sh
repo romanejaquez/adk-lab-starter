@@ -24,11 +24,43 @@ if [[ "${REGION}" == "global" ]]; then
 fi
 
 if [[ "${REGION}" == "" ]]; then
-  REGION=$(gcloud config get-value compute/region -q)
-  if [[ "${REGION}" == "" ]]; then
-    REGION="us-central1"
-    echo "WARNING: Cannot get a configured compute region. Defaulting to ${REGION}."
-  fi
+  REGION=$(gcloud config get-value compute/region -q 2>/dev/null || true)
+fi
+
+if [[ "${REGION}" == "" ]]; then
+  # Auto-detect an allowed region from project org policies (e.g., Qwiklabs sandboxes)
+  REGION=$(
+    gcloud resource-manager org-policies describe constraints/gcp.resourceLocations \
+      --project="${GOOGLE_CLOUD_PROJECT}" \
+      --effective \
+      --format=json 2>/dev/null | python3 -c '
+import json, re, sys
+try:
+    data = json.load(sys.stdin)
+except Exception:
+    sys.exit(0)
+allowed = []
+for rule in data.get("spec", {}).get("rules", []):
+    allowed.extend(rule.get("values", {}).get("allowedValues", []))
+allowed.extend(data.get("listPolicy", {}).get("allowedValues", []))
+fallbacks = {"us": "us-central1", "europe": "europe-west1", "asia": "asia-east1"}
+for val in allowed:
+    m = re.match(r"^(?:in:)?([a-z]+-[a-z]+\d+)(?:-locations)?$", val)
+    if m:
+        print(m.group(1))
+        sys.exit(0)
+for val in allowed:
+    m = re.match(r"^in:([a-z]+)-locations$", val)
+    if m and m.group(1) in fallbacks:
+        print(fallbacks[m.group(1)])
+        sys.exit(0)
+' || true
+  )
+fi
+
+if [[ "${REGION}" == "" ]]; then
+  REGION="us-central1"
+  echo "WARNING: Cannot get a configured compute region. Defaulting to ${REGION}."
 fi
 echo "Using project ${GOOGLE_CLOUD_PROJECT}."
 echo "Using compute region ${REGION}."
