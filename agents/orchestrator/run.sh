@@ -45,7 +45,6 @@ if [[ "${ADDITIONAL_ADK_PARAMETERS}" != "" ]]; then
 fi
 
 python3 adk_app.py --host "0.0.0.0" --port ${PORT} \
-    --trace_to_cloud \
     ${SESSION_SERVICE_PARAMETER} \
     ${MEMORY_SERVICE_PARAMETER} \
     ${ARTIFACT_SERVICE_PARAMETER} \

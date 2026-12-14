@@ -11,9 +11,6 @@ from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from google.genai import types as genai_types
-from opentelemetry import trace
-from opentelemetry.exporter.cloud_trace import CloudTraceSpanExporter
-from opentelemetry.sdk.trace import TracerProvider, export
 from pydantic import BaseModel
 
 from authenticated_httpx import create_authenticated_client
@@ -26,13 +23,6 @@ class Feedback(BaseModel):
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
-
-provider = TracerProvider()
-processor = export.BatchSpanProcessor(
-    CloudTraceSpanExporter(),
-)
-provider.add_span_processor(processor)
-trace.set_tracer_provider(provider)
 
 app = FastAPI()
 
