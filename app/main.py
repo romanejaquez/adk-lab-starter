@@ -96,7 +96,11 @@ async def list_agents(agent_server_origin: str) -> List[str]:
 
 
 async def query_adk_sever(
-        agent_server_origin: str, agent_name: str, user_id: str, message: str, session_id
+        agent_server_origin: str,
+        agent_name: str,
+        user_id: str,
+        message: str,
+        session_id: str,
 ) -> AsyncGenerator[Dict[str, Any], None]:
     httpx_client = await get_client(agent_server_origin)
     request = {
@@ -138,7 +142,7 @@ class SimpleChatRequest(BaseModel):
     session_id: Optional[str] = None
 
 @app.post("/api/chat_stream")
-async def chat_stream(request: SimpleChatRequest):
+async def chat_stream(request: SimpleChatRequest) -> StreamingResponse:
     """Streaming chat endpoint."""
     global agent_name, agent_server_url
     if not agent_name:
@@ -167,11 +171,15 @@ async def chat_stream(request: SimpleChatRequest):
         session["id"]
     )
 
-    async def event_generator():
-        builder_text = ""
-        fallback_text = ""
+    async def event_generator() -> AsyncGenerator[str, None]:
+        builder_chunks: List[str] = []
+        builder_final = ""
+        last_non_json_text = ""
+
         async for event in events:
             author = event.get("author")
+            is_partial = bool(event.get("partial"))
+
             # Send progress updates based on which agent is active
             if author == "researcher":
                 yield json.dumps({"type": "progress", "text": "🔍 Researcher is gathering information..."}) + "\n"
@@ -179,16 +187,32 @@ async def chat_stream(request: SimpleChatRequest):
                 yield json.dumps({"type": "progress", "text": "⚖️ Judge is evaluating findings..."}) + "\n"
             elif author == "content_builder":
                 yield json.dumps({"type": "progress", "text": "✍️ Content Builder is writing the course..."}) + "\n"
-            # Accumulate final text (preferring content_builder's Markdown output)
-            if "content" in event and event["content"]:
+
+            # Extract non-thought text from event content (or output)
+            text_parts: List[str] = []
+            if event.get("content"):
                 content = genai_types.Content.model_validate(event["content"])
                 for part in (content.parts or []):
-                    if part.text:
-                        if author == "content_builder":
-                            builder_text += part.text
-                        else:
-                            fallback_text += part.text
-        final_text = builder_text or fallback_text
+                    if part.text and not part.thought:
+                        text_parts.append(part.text)
+            elif isinstance(event.get("output"), str):
+                text_parts.append(event["output"])
+
+            chunk_text = "".join(text_parts)
+            if not chunk_text.strip():
+                continue
+
+            if author == "content_builder":
+                if is_partial:
+                    builder_chunks.append(chunk_text)
+                else:
+                    # Non-partial final event contains the full response; prefer it over accumulated chunks
+                    builder_final = chunk_text
+            elif author not in {"prepare_request", "capture_findings", "feedback_router", "researcher", "judge"}:
+                if not chunk_text.lstrip().startswith("{"):
+                    last_non_json_text = chunk_text
+
+        final_text = builder_final or "".join(builder_chunks) or last_non_json_text
         # Send final result
         yield json.dumps({"type": "result", "text": final_text.strip()}) + "\n"
 
