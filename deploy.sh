@@ -17,7 +17,7 @@ if [[ "${GOOGLE_CLOUD_PROJECT}" == "" ]]; then
   exit 1
 fi
 
-REGION="${GOOGLE_CLOUD_LOCATION}"
+REGION="${REGION:-${GOOGLE_CLOUD_LOCATION}}"
 if [[ "${REGION}" == "global" ]]; then
   echo "GOOGLE_CLOUD_LOCATION is set to 'global'. Getting a default location for Cloud Run."
   REGION=""
